@@ -2,7 +2,7 @@
   <img src="src/assets/logo-readme.png" alt="Zozstry Logo" width="500">
 
   #
-  **The High-Performance USB Boot Utility.**
+  **A fast and simple USB boot utility.**
 
   [![Tauri](https://img.shields.io/badge/Tauri-Build-blue?logo=tauri&logoColor=white&style=for-the-badge)](#)
   [![React](https://img.shields.io/badge/React-UI-61dafb?logo=react&logoColor=black&style=for-the-badge)](#)
@@ -10,97 +10,99 @@
   [![Windows Only](https://img.shields.io/badge/OS-Windows_10%2B-0078D6?logo=windows&logoColor=white&style=for-the-badge)](#)
   [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
 
-  *Format effortlessly. Bypass limits natively. Deploy rapidly.*
+  *Easily create bootable USB drives without the hassle.*
 </div>
 
 ---
 
-### 📖 Overview
+### 📖 What is Zozstry?
 
-**Zozstry** is an ultra-fast, open-source bootable USB creator. Engineered with a low-level Python core and a sleek React/Tauri interface, it solves deployment headaches caused by modern UEFI firmware. It seamlessly handles OS payloads that exceed the FAT32 size limit without requiring cumbersome file splitting or compromising Secure Boot.
+**Zozstry** is an open-source tool for making bootable USB drives. It's built with Python for the backend and React/Tauri for the interface. 
+
+It makes things easier by letting you flash large OS files (like Windows images over 4GB) without having to split them or disable Secure Boot on your computer.
 
 *(Currently available for Windows 10 and 11).*
 
 ---
 
-### ✨ Signature Features
+### ✨ Features
 
-* **Inverted Phantom Architecture:** Natively bypass the 4GB FAT32 limit for massive Windows `.wim` payloads using a highly compatible NTFS/FAT32 dual-partition layout.
-* **Direct-to-Metal Linux Flashing:** Automatically detect and deploy Linux ISOs utilizing raw, block-by-block hardware writes (`dd`-style) for flawless reliability.
-* **Advanced Deployment Controls:** Take full control of the installation environment. Force GPT partitioning for strict modern motherboards, allocate custom persistent storage sectors for Live Linux drives, and enforce automatic cryptographic data verification.
-* **Active Hardware Protection:** Built-in WMI/BusType polling actively interrogates the target drive. If it isn't a verified removable USB, the engine physically aborts to protect your internal data.
-* **Power User & Debug Tools:** Rapidly deploy with safety-warning bypasses, or toggle the raw backend console to stream live standard output directly from the Python engine.
-* **One-Click Drive Restoration:** Instantly wipe, reformat, and reset complex multi-partition bootable USBs back to a clean, single-partition state.
+* **Bypass FAT32 Limits:** Easily flash large Windows `.wim` files over 4GB. We use a dual-partition setup (NTFS/FAT32) so it just works.
+* **Linux Flashing:** Flash Linux ISOs directly to the drive for maximum reliability.
+* **Custom Settings:** Force GPT partitioning, add persistent storage for live Linux setups, or turn on data verification.
+* **Safe to Use:** Zozstry checks to make sure you are only flashing removable USB drives, protecting your internal hard drives from being wiped by mistake.
+* **Debug Options:** Skip warnings if you know what you're doing, or turn on the console to see exactly what the backend is doing.
+* **Format Drive:** One click to quickly wipe and format your USB drive back to normal.
 
 ---
 
-### ⚙️ Under the Hood
+### ⚙️ How it works
 
-| Component | Technology | Purpose |
+| Part | Tech | What it does |
 | :--- | :--- | :--- |
-| **Frontend** | React, Tailwind, Framer Motion | Drives the beautiful, fluid Glassmorphic interface. |
-| **Framework** | Tauri | Delivers a highly optimized, cross-platform desktop environment bridging UI and OS. |
-| **Backend Core** | Python 3.x | Handles raw I/O (`\\.\PHYSICALDRIVE`), `diskpart` tunneling, IPC socket communication, and WMI polling. |
+| **Frontend** | React, Tailwind, Framer Motion | The user interface. |
+| **Framework** | Tauri | Connects the web frontend to the desktop OS. |
+| **Backend** | Python 3.x | Handles all the disk writing and hardware communication. |
 
 ---
 
-### 🚀 Download & Installation
+### 🚀 Download & Install
 
-For standard users, there is no need to install Python or Rust. Simply download the pre-compiled standalone executable:
+You don't need to install Python or Node.js to use the app. Just grab the ready-to-use executable:
 
-1. Navigate to the **[Releases](https://github.com/ah-REE/zozstry/releases)** page on GitHub.
-2. Download the latest `.exe` installer.
-3. Run the installer and launch Zozstry. 
+1. Go to the **[Releases](https://github.com/ah-REE/zozstry/releases)** page.
+2. Download the latest `.exe` file.
+3. Run the installer to open Zozstry. 
 
-> **⚠️ Windows SmartScreen Note:** Zozstry is a new, open-source application. When you first run the installer, Windows SmartScreen may flag it as an "Unknown Publisher." To proceed, simply click **More Info** -> **Run anyway**.
-
-> **Note:** Zozstry requires Administrator privileges to perform raw disk I/O operations and will automatically prompt for UAC elevation upon flashing.
+> **Note on Windows SmartScreen:** Since this is a new open-source app, Windows might show an "Unknown Publisher" warning. Click **More Info** -> **Run anyway** to open it.
+> 
+> **Admin Rights:** Zozstry needs Administrator privileges to write to your USB drive, so it will ask for permission when you start flashing.
 
 ---
 
 ### 🛠️ Developer Setup
 
-To build and test Zozstry locally, ensure **Node.js**, **Python 3.x**, and **Rust** (with the default MSVC toolchain/C++ Build Tools) are installed on your system.
+If you want to build or edit the app yourself, make sure you have **Node.js**, **Python 3**, and **Rust** installed.
 
-1. **Clone the Repository:**
+1. **Clone the code:**
    ```bash
    git clone https://github.com/ah-REE/zozstry.git
    cd zozstry
    ```
 
-2. **Install Frontend Dependencies:**
+2. **Install frontend packages:**
    ```bash
    npm install
    ```
 
-3. **Install Backend Dependencies:**
+3. **Install backend packages:**
    ```bash
    pip install pyinstaller pillow
    ```
 
-4. **Compile the Python Engine & Launch:**
-   Zozstry requires the Python backend to be compiled into a standalone executable before Tauri can bundle the app.
+4. **Run the app:**
+   You need to compile the Python backend before running the Tauri app.
    ```bash
-   # 1. Compile the backend
+   # 1. Build the backend
    pyinstaller --onefile backend/engine.py
 
-   # 2. Move the executable to the Tauri sidecar directory
-   # (Ensure the filename matches your architecture, e.g., zozstry-core-x86_64-pc-windows-msvc.exe)
+   # 2. Put the generated executable in the src-tauri sidecar folder
+   # (Make sure to rename it based on your system architecture, e.g., zozstry-core-x86_64-pc-windows-msvc.exe)
 
-   # 3. Launch the Development Environment
+   # 3. Start the dev server
    npm run tauri dev
    ```
 
-> **⚠️ Critical Note on Permissions:** > Because Zozstry performs low-level partition manipulation, volume dropping, and direct disk writes, your terminal or IDE **must be launched as an Administrator** to function correctly in development mode. The backend engine will automatically negotiate UAC elevation via IPC bridges when required.
+> **Important:** Because the app needs to format disks, your terminal or code editor **must be run as an Administrator**. Otherwise, the dev server won't work correctly.
 
 ---
 
-### 📜 License & Links
+### 📜 Links
 
-* **Repository:** [GitHub/ah-REE/zozstry](https://github.com/ah-REE/zozstry)
-* **Issue Tracker:** [Report a Bug or Request a Feature](https://github.com/ah-REE/zozstry/issues)
-* **License:** 100% Free Software under the **GPLv3**.
+* **Source Code:** [GitHub/ah-REE/zozstry](https://github.com/ah-REE/zozstry)
+* **Found a bug?** [Open an issue](https://github.com/ah-REE/zozstry/issues)
+* **License:** GPLv3
 
 <div align="center">
-  <i>Engineered by <b>ah-REE</b>.</i>
+  <i>Created by <b>ah-REE</b>.</i>
 </div>
