@@ -27,3 +27,7 @@ dist-ssr
 backend/build/
 backend/dist/
 backend/engine.spec
+
+# The Linux engine is built from source: python3 backend/build_engine.py
+src-tauri/bin/*-linux-gnu
+__pycache__/
