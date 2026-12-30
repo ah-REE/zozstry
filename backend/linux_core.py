@@ -6,6 +6,8 @@ import time
 import hashlib
 import shutil
 
+import linux_deps
+
 ipc_socket = None
 
 def set_ipc_socket(sock):
@@ -27,7 +29,33 @@ def emit(data):
 
 def check_cancel():
     if os.path.exists(CANCEL_FLAG):
+        os.remove(CANCEL_FLAG)
         raise Exception("Process aborted by user. Drive may be in an incomplete state.")
+
+def run_tool(*command):
+    """Run a system tool. If it fails, say what the tool reported, not only its exit code."""
+    result = subprocess.run(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+    )
+    if result.returncode != 0:
+        said = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        raise Exception(f"{command[0]} failed: {said[-1] if said else f'exit code {result.returncode}'}")
+    return result.stdout
+
+def partition(device_id, number):
+    """/dev/sdb -> /dev/sdb1, but /dev/mmcblk0 -> /dev/mmcblk0p1"""
+    return f"{device_id}p{number}" if device_id[-1].isdigit() else f"{device_id}{number}"
+
+def clear_drive(device_id):
+    """Unmount the drive and remove its old filesystems.
+
+    The partitions' own signatures must go too. New partitions often start at the
+    same place, and the desktop would mount the old filesystem before we format it.
+    """
+    subprocess.run(f"umount {device_id}*", shell=True, stderr=subprocess.DEVNULL)
+    rows = [row.split() for row in run_tool("lsblk", "-ln", "-o", "TYPE,PATH", device_id).splitlines()]
+    partitions = [row[1] for row in rows if row[0] == "part"]
+    run_tool("wipefs", "-a", *partitions, device_id)
 
 def get_usb_drives():
     try:
@@ -42,7 +70,7 @@ def get_usb_drives():
             if dev.get("tran") == "usb":
                 drives.append({
                     "device_id": f"/dev/{dev.get('name')}",
-                    "label": str(dev.get("model")).strip() or "USB Drive",
+                    "label": (dev.get("model") or "").strip() or "USB Drive",
                     "size": str(dev.get("size")).strip()
                 })
         return drives
@@ -54,25 +82,29 @@ def verify_safety(device_id):
     if "usb" not in result.stdout.lower():
         raise Exception(f"SAFETY ABORT: Target {device_id} is not a USB device.")
 
-def restore_drive(device_id):
+def report_tools(text):
+    emit({"progress": 0, "status": text})
+
+def restore_drive(device_id, install_tools=False):
     try:
         verify_safety(device_id)
+        linux_deps.require("restore", install_tools, report_tools)
+        check_cancel()
+
         emit({"progress": 0, "status": "Dropping volume locks natively..."})
-        subprocess.run(f"umount {device_id}*", shell=True, stderr=subprocess.DEVNULL)
         time.sleep(1)
 
         emit({"progress": 20, "status": "Executing raw hardware wipe..."})
-        subprocess.run(["wipefs", "-a", device_id], check=True)
+        clear_drive(device_id)
 
         emit({"progress": 55, "status": "Ghost-formatting natively..."})
-        subprocess.run(["parted", "-s", device_id, "mklabel", "msdos"], check=True)
-        subprocess.run(["parted", "-s", device_id, "mkpart", "primary", "fat32", "1MiB", "100%"], check=True)
+        run_tool("parted", "-s", device_id, "mklabel", "msdos")
+        run_tool("parted", "-s", device_id, "mkpart", "primary", "fat32", "1MiB", "100%")
         
         time.sleep(2)
-        part_id = f"{device_id}1"
         
         emit({"progress": 85, "status": "Building FAT32 Filesystem..."})
-        subprocess.run(["mkfs.vfat", "-F", "32", "-n", "ZOZSTRY", part_id], check=True)
+        run_tool("mkfs.vfat", "-F", "32", "-n", "ZOZSTRY", partition(device_id, 1))
 
         emit({"progress": 100, "status": f"Restore complete! Drive {device_id} is ready."})
 
@@ -82,8 +114,7 @@ def restore_drive(device_id):
 def flash_linux_dd(device_id, file_path, verify=False):
     try:
         emit({"progress": 1, "status": "Dropping volume locks natively..."})
-        subprocess.run(f"umount {device_id}*", shell=True, stderr=subprocess.DEVNULL)
-        subprocess.run(["wipefs", "-a", device_id], check=True)
+        clear_drive(device_id)
         time.sleep(1.5)
 
         total_bytes_to_write = os.path.getsize(file_path)
@@ -120,7 +151,7 @@ def flash_linux_dd(device_id, file_path, verify=False):
                     last_reported = progress
                     emit({"progress": min(98, progress), "status": f"Writing... {progress}% @ {speed:.2f} MB/s"})
 
-        subprocess.run(["sync"], check=True)
+        run_tool("sync")
 
         if verify:
             emit({"progress": 99, "status": "Verifying data integrity..."})
@@ -157,33 +188,32 @@ def flash_windows_inverted_phantom(device_id, file_path, verify=False, force_gpt
         
         emit({"progress": 1, "status": "Mounting Windows ISO via Linux Loopback..."})
         os.makedirs(iso_mount_path, exist_ok=True)
-        subprocess.run(["mount", "-o", "loop,ro", file_path, iso_mount_path], check=True, stderr=subprocess.DEVNULL)
+        run_tool("mount", "-o", "loop,ro", file_path, iso_mount_path)
         iso_mounted = True
 
-        emit({"progress": 5, "status": "Structuring Inverted Phantom Layout..."})
-        subprocess.run(f"umount {device_id}*", shell=True, stderr=subprocess.DEVNULL)
-        subprocess.run(["wipefs", "-a", device_id], check=True)
-        
-        subprocess.run(["parted", "-s", device_id, "mklabel", partition_style], check=True)
-        
-        size_res = subprocess.run(["blockdev", "--getsize64", device_id], capture_output=True, text=True, check=True)
-        total_bytes = int(size_res.stdout.strip())
+        total_bytes = int(run_tool("blockdev", "--getsize64", device_id))
         data_size_mb = (total_bytes // (1024 * 1024)) - 1500
         
         if data_size_mb < 1000:
             raise Exception("USB Drive capacity is too low to support Dual-Partition routing.")
 
-        subprocess.run(["parted", "-s", device_id, "mkpart", "primary", "ntfs", "1MiB", f"{data_size_mb}MiB"], check=True)
-        subprocess.run(["parted", "-s", device_id, "mkpart", "primary", "fat32", f"{data_size_mb}MiB", "100%"], check=True)
+        emit({"progress": 5, "status": "Structuring Inverted Phantom Layout..."})
+        clear_drive(device_id)
+        run_tool("parted", "-s", device_id, "mklabel", partition_style)
+        run_tool("parted", "-s", device_id, "mkpart", "primary", "ntfs", "1MiB", f"{data_size_mb}MiB")
+        run_tool("parted", "-s", device_id, "mkpart", "primary", "fat32", f"{data_size_mb}MiB", "100%")
         
         if partition_style == "msdos":
-            subprocess.run(["parted", "-s", device_id, "set", "2", "boot", "on"], check=True)
+            run_tool("parted", "-s", device_id, "set", "2", "boot", "on")
             
         time.sleep(2)
+
+        data_partition = partition(device_id, 1)
+        boot_partition = partition(device_id, 2)
         
         emit({"progress": 8, "status": "Building Native Linux Filesystems..."})
-        subprocess.run(["mkfs.ntfs", "-Q", "-L", "ZOZ_DATA", f"{device_id}1"], check=True)
-        subprocess.run(["mkfs.vfat", "-F", "32", "-n", "ZOZ_BOOT", f"{device_id}2"], check=True)
+        run_tool("mkfs.ntfs", "-Q", "-L", "ZOZ_DATA", data_partition)
+        run_tool("mkfs.vfat", "-F", "32", "-n", "ZOZ_BOOT", boot_partition)
 
         data_mount = "/tmp/zoz_data"
         boot_mount = "/tmp/zoz_boot"
@@ -191,11 +221,11 @@ def flash_windows_inverted_phantom(device_id, file_path, verify=False, force_gpt
         os.makedirs(boot_mount, exist_ok=True)
         
         try:
-            subprocess.run(["mount", "-t", "ntfs3", f"{device_id}1", data_mount], check=True, stderr=subprocess.DEVNULL)
-        except:
-            subprocess.run(["mount", "-t", "ntfs-3g", "-o", "big_writes", f"{device_id}1", data_mount], check=True)
+            run_tool("mount", "-t", "ntfs3", data_partition, data_mount)
+        except Exception:
+            run_tool("mount", "-t", "ntfs-3g", "-o", "big_writes", data_partition, data_mount)
             
-        subprocess.run(["mount", f"{device_id}2", boot_mount], check=True)
+        run_tool("mount", boot_partition, boot_mount)
 
         emit({"progress": 10, "status": "Calculating Phantom routes..."})
         
@@ -281,9 +311,9 @@ def flash_windows_inverted_phantom(device_id, file_path, verify=False, force_gpt
                                 last_reported = progress
                                 emit({"progress": min(98, progress), "status": f"Tunneling payload... {progress}% @ {smoothed_speed:.2f} MB/s"})
 
-        subprocess.run(["sync"], check=True)
-        subprocess.run(["umount", data_mount], check=True)
-        subprocess.run(["umount", boot_mount], check=True)
+        run_tool("sync")
+        run_tool("umount", data_mount)
+        run_tool("umount", boot_mount)
 
         emit({"progress": 100, "status": "Deployment Successful. Safe to eject hardware."})
 
@@ -294,11 +324,17 @@ def flash_windows_inverted_phantom(device_id, file_path, verify=False, force_gpt
         if iso_mounted:
             subprocess.run(["umount", iso_mount_path], stderr=subprocess.DEVNULL)
             
-def flash_drive(device_id, file_path, verify=False, force_gpt=False, persistent_mb=0):
-    if os.path.exists(CANCEL_FLAG):
-        try: os.remove(CANCEL_FLAG)
-        except: pass
+def may_be_windows_image(file_path):
+    """Look for Windows' boot file near the start of an image.
 
+    Opening the image properly needs root. This is enough to know which tools
+    to ask for before the password window. flash_drive checks the real contents.
+    """
+    with open(file_path, "rb") as f:
+        start = f.read(16 * 1024 * 1024).lower()
+    return b"bootmgr" in start or "bootmgr".encode("utf-16-be") in start
+
+def flash_drive(device_id, file_path, verify=False, force_gpt=False, persistent_mb=0, install_tools=False):
     try:
         verify_safety(device_id)
         
@@ -318,6 +354,9 @@ def flash_drive(device_id, file_path, verify=False, force_gpt=False, persistent_
             subprocess.run(["umount", iso_mount_path], check=True)
         except:
             pass 
+
+        linux_deps.require("windows-image" if os_type == "WINDOWS" else "linux-image", install_tools, report_tools)
+        check_cancel()
 
         if os_type == "WINDOWS":
             emit({"progress": 0, "status": "Windows OS detected. Initializing Inverted Phantom Router..."})
