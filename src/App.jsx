@@ -93,6 +93,26 @@ export default function App() {
     } catch (error) {}
   };
 
+  // Linux needs a few system tools. Ask before installing the ones that are missing.
+  // Returns null if we can't go on, otherwise whether the engine should install them.
+  const confirmTools = async (job, isoPath) => {
+    const tools = JSON.parse(await invoke("check_tools", { job, isoPath }));
+    if (tools.missing.length === 0) return false;
+
+    const names = tools.missing.join(", ");
+    if (tools.can_install) {
+      const isConfirmed = await ask(
+        `Zozstry needs these packages, and they aren't installed yet: ${names}.\n\nInstall them now with ${tools.manager}?`,
+        { title: "Install Missing Tools", kind: "info", okLabel: "Install", cancelLabel: "Not now" }
+      );
+      if (isConfirmed) return true;
+    }
+
+    setErrorMsg(`Zozstry needs these packages: ${names}.\n${tools.help}\nYour USB drive has not been changed.`);
+    setIsFlashing(false);
+    return null;
+  };
+
   const handleFlash = async () => {
     if (!selectedDrive || !isoFile) return;
 
@@ -112,12 +132,16 @@ export default function App() {
     setLogs([]); 
 
     try {
+      const installTools = await confirmTools("flash", isoFile);
+      if (installTools === null) return;
+
       await invoke("flash_drive", { 
         deviceId: selectedDrive, 
         isoPath: isoFile, 
         verify: verifyData,
         forceGpt: forceGpt,
-        persistentStorage: parseInt(persistentStorage)
+        persistentStorage: parseInt(persistentStorage),
+        installTools
       });
     } catch (err) {
       const errorMessage = err.toString();
@@ -168,7 +192,10 @@ export default function App() {
     setLogs([]); 
 
     try {
-      await invoke("restore_drive", { deviceId: selectedDrive });
+      const installTools = await confirmTools("restore");
+      if (installTools === null) return;
+
+      await invoke("restore_drive", { deviceId: selectedDrive, installTools });
     } catch (err) {
       const errorMessage = err.toString();
       if (errorMessage.includes("126") || errorMessage.includes("Authentication was canceled") || errorMessage.includes("authorization protocol")) {
