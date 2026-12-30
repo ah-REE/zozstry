@@ -47,3 +47,22 @@ jobs:
           releaseBody: 'Automated release setup.'
           releaseDraft: true
           prerelease: false
+
+  build-linux:
+    uses: ./.github/workflows/build.yml
+
+  # The Windows job above creates the draft release. This adds the Linux files to it.
+  publish-linux:
+    needs: [build, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the Installers
+        uses: actions/download-artifact@v4
+        with:
+          name: zozstry-linux
+          path: installers
+
+      - name: Add Them to the Draft Release
+        run: gh release upload "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
