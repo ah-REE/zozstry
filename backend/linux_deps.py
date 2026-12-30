@@ -61,7 +61,7 @@ PACKAGE_MANAGERS = {
         "program": "pacman",
         "systems": ["arch"],
         "install": ["pacman", "-S", "--needed", "--noconfirm"],
-        "packages": COMMON_PACKAGES,
+        "packages": {**COMMON_PACKAGES, "mkfs.ntfs": "ntfsprogs"},
     },
     "xbps": {
         "program": "xbps-install",

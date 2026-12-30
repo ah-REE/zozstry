@@ -54,9 +54,9 @@ echo "=== The window must open"
 case "$ID ${ID_LIKE:-}" in
     *debian*) install xvfb imagemagick libgtk-3-0 libegl1 libgles2 libgl1-mesa-dri fonts-dejavu-core ;;
     *suse*)   install xorg-x11-server-Xvfb ImageMagick gtk3-tools Mesa-libEGL1 Mesa-libGL1 Mesa-dri dejavu-fonts ;;
-    *fedora*) install xorg-x11-server-Xvfb ImageMagick gtk3 mesa-libEGL mesa-libGL mesa-dri-drivers dejavu-sans-fonts ;;
+    *fedora*) install xorg-x11-server-Xvfb ImageMagick gtk3 libglvnd-gles mesa-libEGL mesa-libGL mesa-dri-drivers dejavu-sans-fonts ;;
     *arch*)   install xorg-server-xvfb imagemagick gtk3 mesa ttf-dejavu ;;
-    *void*)   install xorg-server-xvfb ImageMagick gtk+3 mesa-dri libEGL libGL dejavu-fonts-ttf ;;
+    *void*)   install bash xorg-server-xvfb ImageMagick gtk+3 mesa-dri libEGL libGL dejavu-fonts-ttf ;;
 esac
 Xvfb :9 -screen 0 1040x860x24 > /dev/null 2>&1 &
 sleep 3

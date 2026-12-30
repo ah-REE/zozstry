@@ -38,9 +38,10 @@
         "depends": ["parted", "dosfstools", "ntfs-3g", "pkexec | policykit-1"]
       },
       "rpm": {
-        "depends": ["parted", "dosfstools", "ntfs-3g", "ntfsprogs", "/usr/bin/pkexec"]
+        "depends": ["parted", "dosfstools", "ntfs-3g", "ntfsprogs", "/usr/bin/lsblk", "/usr/bin/pkexec"]
       }
     },
+    "category": "Utility",
     "shortDescription": "A fast, native bootable USB flashing tool.",
     "longDescription": "Zozstry is a high-performance utility for writing ISO images to USB drives natively, featuring an Inverted Phantom Architecture for handling large Windows payload files.",
     "externalBin": [
