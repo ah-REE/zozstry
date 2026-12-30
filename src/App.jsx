@@ -103,7 +103,7 @@ export default function App() {
     if (tools.can_install) {
       const isConfirmed = await ask(
         `Zozstry needs these packages, and they aren't installed yet: ${names}.\n\nInstall them now with ${tools.manager}?`,
-        { title: "Install Missing Tools", kind: "info", okLabel: "Install", cancelLabel: "Not now" }
+        { title: "Install Missing Tools", kind: "info" }
       );
       if (isConfirmed) return true;
     }

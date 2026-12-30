@@ -219,7 +219,7 @@ def require(job, install=False, report=lambda text: None):
     packages = packages_for(tools, manager)
     commands = PACKAGE_MANAGERS[manager]
     environment = {**os.environ, "DEBIAN_FRONTEND": "noninteractive", "ZYPP_LOCK_TIMEOUT": "120"}
-    report(f"Installing missing tools with {manager}: {', '.join(packages)}...")
+    report(f"Installing {', '.join(packages)}...")
 
     if "refresh" in commands:
         # One broken third-party repository makes this fail, and the install can still work.
