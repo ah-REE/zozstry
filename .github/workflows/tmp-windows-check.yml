@@ -1,0 +1,37 @@
+name: Temporary Windows check
+on:
+  push:
+    branches: ['tmp/windows-check']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Build the engine with the new script
+        run: |
+          pip install pyinstaller
+          python backend/build_engine.py
+          Get-ChildItem src-tauri\bin
+          $out = & src-tauri\bin\zozstry-core-x86_64-pc-windows-msvc.exe
+          echo "engine says: $out"
+          (Get-Item src-tauri\bin\zozstry-core-x86_64-pc-windows-msvc.exe).VersionInfo | Format-List ProductName, FileVersion
+      - run: npm install
+      - run: npm run tauri build
+      - name: Show the installers
+        run: |
+          $files = Get-ChildItem -Recurse src-tauri\target\release\bundle -File
+          foreach ($f in $files) { echo "::notice::$($f.Name) $([math]::Round($f.Length/1MB,1)) MB" }
+          if (-not ($files | Where-Object Name -like '*-setup.exe')) { exit 1 }
+      - name: Open the app for 15 seconds
+        run: |
+          $p = Start-Process src-tauri\target\release\zozstry.exe -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { echo "::error::the app closed with code $($p.ExitCode)"; exit 1 }
+          echo "::notice::the app stays open"; Stop-Process $p
